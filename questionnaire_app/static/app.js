@@ -15,6 +15,10 @@ function withBasePath(path) {
 const i18n = {
   en: {
     switchLabel: "中文",
+    identity: "Participant information",
+    background: "Academic background",
+    experience: "Programming experience",
+    resetConfirm: "Restart the questionnaire? Your current answers will be cleared.",
     eyebrow: "Research Questionnaire",
     title: "AI Coding Agent Supervision Study",
     pretest: "Pretest",
@@ -113,6 +117,8 @@ const i18n = {
     completeTitle: "Submission Complete",
     completeText: "Your responses have been recorded. Scores and answer keys are not shown to participants.",
     unavailable: "Task unavailable",
+    allClosed: "All questionnaire versions are currently closed.",
+    versionClosed: "This questionnaire version is currently closed.",
     offline: "Network is unavailable. Your current responses are cached locally.",
     pending: "A saved submission is waiting for the network to recover.",
     restored: "Local draft restored.",
@@ -135,6 +141,10 @@ const i18n = {
   },
   zh: {
     switchLabel: "English",
+    identity: "参与者信息",
+    background: "学习背景",
+    experience: "编程经验",
+    resetConfirm: "重新开始问卷将清除当前作答，确定返回首页吗？",
     eyebrow: "研究问卷",
     title: "人工智能编程智能体(AI coding agent)交付监督研究",
     pretest: "前测",
@@ -233,6 +243,8 @@ const i18n = {
     completeTitle: "提交完成",
     completeText: "你的作答已记录。系统不会向参与者展示分数、答案或解析。",
     unavailable: "任务不可用",
+    allClosed: "所有问卷版本均已关闭。",
+    versionClosed: "当前问卷版本已关闭。",
     offline: "当前网络不可用。本页作答已缓存在本地。",
     pending: "有一份提交已保存在本地，网络恢复后会自动重试。",
     restored: "已恢复本地草稿。",
@@ -361,6 +373,7 @@ function updateTopbarVisibility() {
     return;
   }
   const currentY = Math.max(0, window.scrollY);
+  topbar.parentElement.style.minHeight = topbar.offsetHeight + "px";
   const threshold = topbar.offsetHeight + 24;
   const scrollingDown = currentY > lastScrollY + 4;
   const scrollingUp = currentY < lastScrollY - 4;
@@ -389,23 +402,44 @@ function ensureModalRoot() {
 function closeModal() {
   const root = ensureModalRoot();
   root.innerHTML = "";
+  document.querySelector(".app-shell").inert = false;
+  document.body.classList.remove("modal-open");
+  view.focus({ preventScroll: true });
   activeModal = null;
   showNotInterestedMessage = false;
 }
 
 function renderModalLanguageButton() {
-  return `<button class="ghost modal-language" id="modalLanguageToggle" type="button">${t("switchLabel")}</button>`;
+  return `<button class="ghost language modal-language" id="modalLanguageToggle" type="button">${t("switchLabel")}</button>`;
 }
 
 function renderModal(html) {
   const root = ensureModalRoot();
   root.innerHTML = `
     <div class="modal-overlay" role="presentation">
-      <section class="modal-dialog" role="dialog" aria-modal="true">
+      <section class="modal-dialog ${activeModal}" role="dialog" aria-modal="true" aria-labelledby="dialogHeading">
         ${html}
       </section>
     </div>
   `;
+  document.querySelector(".app-shell").inert = true;
+  document.body.classList.add("modal-open");
+  const heading = root.querySelector("h2");
+  heading.id = "dialogHeading";
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  root.onkeydown = (event) => {
+    if (event.key !== "Tab") return;
+    const controls = root.querySelectorAll("button:not(:disabled), input:not(:disabled):not([type=hidden])");
+    const first = controls[0], last = controls[controls.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === heading)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
   document.getElementById("modalLanguageToggle")?.addEventListener("click", () => setLanguage(state.lang === "en" ? "zh" : "en"));
 }
 
@@ -427,9 +461,13 @@ function renderIntroModal() {
     )
     .join("");
   renderModal(`
-    <div class="modal-header">
-      <h2>${t("introTitle")}</h2>
+    <div class="modal-mast">
+      <span class="eyebrow"><img src="mark.svg" alt="" width="30" height="30" />${t("eyebrow")}</span>
       ${renderModalLanguageButton()}
+    </div>
+    <div class="intro-cover">
+      <h2>${t("introTitle").replace('(AI coding agent)', '<span class="term">(AI coding agent)</span>')}</h2>
+      <img src="review.svg" width="180" height="133" alt="" />
     </div>
     <p class="modal-lead">${t("introPurpose")}</p>
     ${sections}
@@ -507,6 +545,12 @@ function formatClock(totalSeconds) {
 }
 
 function setOverallProgress(stage, taskId = null) {
+  const position = stage === "task" ? Number(taskId) + 1 :
+    { pretest: 1, posttest: 8, complete: 8 }[stage] || 0;
+  document.getElementById("segments").innerHTML = Array.from({ length: 8 }, (_, index) =>
+    `<span class="${index < position ? "filled" : ""}"></span>`
+  ).join("");
+  document.body.dataset.stage = stage;
   if (stage === "pretest") overallProgressLabel.textContent = t("overallPretest");
   else if (stage === "task") overallProgressLabel.textContent = t("overallTask")(taskId);
   else if (stage === "posttest") overallProgressLabel.textContent = t("overallPosttest");
@@ -572,6 +616,8 @@ async function handleTimeout() {
 function setLanguage(lang) {
   const modalBeforeLanguageChange = activeModal;
   state.lang = lang;
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  document.title = t("title");
   localStorage.setItem("questionnaire_lang", lang);
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     node.textContent = t(node.dataset.i18n);
@@ -588,6 +634,10 @@ function setLanguage(lang) {
     loadPosttest();
   } else if (state.status === "complete") {
     renderComplete();
+  } else if (state.status === "timeout") {
+    renderTimeoutNotice();
+  } else if (state.status === "closed") {
+    applyCurrentSession({ status: "closed" });
   } else if (state.status !== "loading") {
     renderPretest();
   } else {
@@ -596,8 +646,6 @@ function setLanguage(lang) {
   }
   if (modalBeforeLanguageChange === "intro") {
     renderIntroModal();
-  } else if (modalBeforeLanguageChange === "notice" && state.status === "notice") {
-    renderResearchNotice();
   }
 }
 
@@ -799,7 +847,7 @@ function renderResearchNotice() {
         <button class="ghost" type="button" id="noticeCancel">${t("noticeCancel")}</button>
         <button class="primary" type="submit">${t("noticeStart")}</button>
       </div>
-      <p class="status error" id="error"></p>
+      <p class="status error" role="alert" id="error"></p>
     </form>
   `);
 
@@ -836,6 +884,7 @@ function renderResearchNotice() {
 }
 
 function renderTimeoutNotice() {
+  stopTimer();
   state.status = "timeout";
   state.nextStage = null;
   state.nextTask = null;
@@ -868,10 +917,12 @@ function renderPretest() {
   timerLabel.classList.remove("warning");
   const enabledVersions = enabledVersionValues();
   if (!enabledVersions.length) {
+    setOverallProgress("closed");
+    progressLabel.textContent = t("unavailable");
     view.innerHTML = `
       <section class="task-block">
         <h2>${t("unavailable")}</h2>
-        <p class="status error">All questionnaire versions are currently closed.</p>
+        <p class="status error">${t("allClosed")}</p>
       </section>
     `;
     return;
@@ -890,21 +941,28 @@ function renderPretest() {
           .join("")}</select></label>`;
       }
       return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" required /></label>`;
-    })
-    .join("");
+    });
+  const groups = [
+    ["identity", fields.slice(0, 3)],
+    ["background", fields.slice(3, 6)],
+    ["experience", fields.slice(6)],
+  ];
 
   view.innerHTML = `
     <form id="pretestForm">
       <h2>${t("pretestTitle")}</h2>
       <p class="status">${t("pretestHint")}</p>
-      <div class="grid">
-        <input name="consent" type="hidden" value="I agree" />
-        ${fields}
-      </div>
+      <input name="consent" type="hidden" value="I agree" />
+      ${groups.map(([label, inputs], index) => `
+        <fieldset>
+          <legend><span aria-hidden="true">0${index + 1}</span>${t(label)}</legend>
+          <div class="grid">${inputs.join("")}</div>
+        </fieldset>
+      `).join("")}
       <div class="actions">
         <button class="primary" type="submit">${t("start")}</button>
       </div>
-      <p class="status error" id="error"></p>
+      <p class="status error" role="alert" id="error"></p>
     </form>
   `;
 
@@ -954,11 +1012,30 @@ function renderOptions(fieldName, options, values) {
     .join("");
 }
 
+function prepareQuestions(form) {
+  form.querySelectorAll(".question").forEach((question, index) => {
+    const options = question.querySelector(".options");
+    const prompt = question.querySelector("p:not(.context-label):not(.context)");
+    if (!options || !prompt) return;
+    prompt.id = "prompt-" + index;
+    options.setAttribute("role", "radiogroup");
+    options.setAttribute("aria-labelledby", prompt.id);
+    options.addEventListener("change", () => {
+      if (!question.classList.contains("unanswered")) return;
+      question.classList.remove("unanswered");
+      options.removeAttribute("aria-invalid");
+      question.querySelector(".question-warning")?.remove();
+      form.querySelector("#error").textContent = "";
+    });
+  });
+}
+
 function validateRequiredRadioGroups(form) {
   const error = form.querySelector("#error");
   if (error) error.textContent = "";
   form.querySelectorAll(".question.unanswered").forEach((node) => {
     node.classList.remove("unanswered");
+    node.querySelector(".options")?.removeAttribute("aria-invalid");
     node.querySelector(".question-warning")?.remove();
   });
   const names = [...new Set([...form.querySelectorAll('input[type="radio"][required]')].map((input) => input.name))];
@@ -967,12 +1044,13 @@ function validateRequiredRadioGroups(form) {
     if (!group.some((input) => input.checked)) {
       const question = group[0].closest(".question");
       question.classList.add("unanswered");
+      question.querySelector(".options")?.setAttribute("aria-invalid", "true");
       const warning = document.createElement("p");
       warning.className = "question-warning";
       warning.textContent = t("requiredQuestionWarning");
       question.appendChild(warning);
       if (error) error.textContent = t("requiredQuestionWarning");
-      question.scrollIntoView({ behavior: "smooth", block: "center" });
+      question.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
       group[0].focus({ preventScroll: true });
       return false;
     }
@@ -1049,7 +1127,7 @@ function renderTask(task) {
         <h3>${sectionLabels.requirements}</h3>
         <ol class="requirements">${task.requirements.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ol>
         <h3 class="section-subtitle">${codeSectionTitle}</h3>
-        <pre><code>${escapeHtml(task.code)}</code></pre>
+        <pre tabindex="0" aria-label="${escapeHtml(codeSectionTitle)}"><code>${escapeHtml(task.code)}</code></pre>
       </section>
       ${supervision}
       <section class="task-block">
@@ -1059,11 +1137,12 @@ function renderTask(task) {
       <div class="actions">
         <button class="primary" type="submit">${task.id === 6 ? t("submitAll") : t("submitTask")}</button>
       </div>
-      <p class="status error" id="error"></p>
+      <p class="status error" role="alert" id="error"></p>
     </form>
   `;
 
   const form = document.getElementById("taskForm");
+  prepareQuestions(form);
   bindDraft(form, `task_${task.id}`);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1164,11 +1243,12 @@ function renderPosttest(schema) {
       <div class="actions">
         <button class="primary" type="submit">${t("submitPosttest")}</button>
       </div>
-      <p class="status error" id="error"></p>
+      <p class="status error" role="alert" id="error"></p>
     </form>
   `;
 
   const form = document.getElementById("posttestForm");
+  prepareQuestions(form);
   bindDraft(form, "posttest");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1250,12 +1330,12 @@ function applyCurrentSession(current) {
   } else if (current.status === "closed") {
     stopTimer();
     clearQuestionnaireLocalState();
-    setOverallProgress("none");
+    setOverallProgress("closed");
     progressLabel.textContent = t("unavailable");
     view.innerHTML = `
       <section class="task-block">
         <h2>${t("unavailable")}</h2>
-        <p class="status error">This questionnaire version is currently closed.</p>
+        <p class="status error">${t("versionClosed")}</p>
         <div class="actions">
           <button class="primary" id="restartBtn" type="button">${t("restart")}</button>
         </div>
@@ -1285,7 +1365,11 @@ async function bootstrapSession() {
 }
 
 languageToggle.addEventListener("click", () => setLanguage(state.lang === "en" ? "zh" : "en"));
-resetHomeButton.addEventListener("click", resetToHome);
+resetHomeButton.addEventListener("click", () => {
+  const inProgress = ["in_progress", "posttest"].includes(state.status);
+  if (inProgress && !window.confirm(t("resetConfirm"))) return;
+  resetToHome();
+});
 window.addEventListener("online", retryPending);
 window.addEventListener("offline", () => {
   networkStatus.textContent = t("offline");

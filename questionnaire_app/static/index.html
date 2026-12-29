@@ -1,33 +1,38 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AI Coding Agent Supervision Questionnaire</title>
-    <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="styles.css?v=20260724-test-mode" />
+    <link rel="icon" href="mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css?v=study-2" />
   </head>
   <body>
     <main class="app-shell">
-      <section class="topbar">
-        <div>
-          <p class="eyebrow" data-i18n="eyebrow">Research Questionnaire</p>
-          <h1 data-i18n="title">AI Coding Agent Supervision Study</h1>
-        </div>
-        <div class="top-actions">
-          <button class="ghost" id="resetHome" type="button" data-i18n="resetHome">New Session</button>
-          <button class="ghost" id="languageToggle" type="button">中文</button>
-          <div class="progress-stack">
-            <div class="progress" id="progressLabel">Pretest</div>
-            <div class="sub-progress" id="overallProgressLabel">Not started</div>
-            <div class="timer" id="timerLabel">40:00</div>
+      <div class="mast-wrap">
+        <header class="topbar">
+          <div class="mast">
+            <img src="mark.svg" alt="" width="44" height="44" />
+            <div class="brand">
+              <p class="eyebrow" data-i18n="eyebrow">研究问卷</p>
+              <h1 data-i18n="title">AI Coding Agent Supervision Study</h1>
+            </div>
+            <div class="top-actions">
+              <button class="ghost" id="resetHome" type="button" data-i18n="resetHome">回到首页</button>
+              <button class="ghost language" id="languageToggle" type="button">English</button>
+            </div>
           </div>
-        </div>
-      </section>
-
-      <p class="network-status" id="networkStatus"></p>
-      <section id="view" class="panel"></section>
+          <div class="progress-stack">
+            <div class="progress" id="progressLabel">前测</div>
+            <div class="segments" aria-hidden="true" id="segments"></div>
+            <div class="sub-progress" id="overallProgressLabel" aria-live="polite"></div>
+            <div class="timer" id="timerLabel" role="timer">40:00</div>
+          </div>
+        </header>
+      </div>
+      <p class="network-status" id="networkStatus" role="status"></p>
+      <section id="view" class="panel" tabindex="-1"></section>
     </main>
-    <script src="app.js?v=20260724-test-mode"></script>
+    <script src="app.js?v=study-2"></script>
   </body>
 </html>
